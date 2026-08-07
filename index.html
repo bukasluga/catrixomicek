@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Super Matrixo 64</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(135deg, #ffd7e8 0%, #ffeaf4 100%);
+        }
+
+        .image-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin: 18px 0;
+        }
+
+        .centered-image {
+            display: block;
+            max-width: 400px;
+            width: min(100%, 400px);
+            height: auto;
+            border-radius: 14px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+        }
+
+        .side-image {
+            max-width: 260px;
+        }
+
+        h1 {
+            color: blue;
+        }
+
+        #game-container {
+            max-width: 680px;
+            width: min(100%, 680px);
+            margin: 24px auto;
+            padding: 16px;
+            box-sizing: border-box;
+            border: 2px solid #ccc;
+            border-radius: 16px;
+            background: #ffffff;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+        }
+
+        #gameCanvas {
+            display: block;
+            margin: 12px auto 0;
+            width: min(100%, 640px);
+            height: auto;
+            border: 2px solid #444;
+            border-radius: 10px;
+            background: #87ceeb;
+        }
+
+        #audio-status {
+            margin: 12px auto 0;
+            font-size: 14px;
+            color: #8a1c4a;
+            font-weight: bold;
+        }
+
+        #music-button {
+            margin: 10px auto 0;
+            padding: 8px 14px;
+            border: none;
+            border-radius: 999px;
+            background: #8a1c4a;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <audio id="backgroundMusic" loop preload="auto" playsinline></audio>
+    <div id="audio-status">Musik wird vorbereitet…</div>
+    <button id="music-button" type="button">Musik starten</button>
+
+    <h1>Super Matrixo 64</h1>
+    <div class="image-row">
+        <img alt="Super Matrixo portrait" class="centered-image" src="https://static.wbsc.org/uploads/federations/8/photos/b989192e-c508-a821-96e6-de65278c3a00.jpg">
+        <img alt="Extra artwork" class="centered-image side-image" src="https://i.pinimg.com/474x/08/85/55/08855599de4031bfac05b535fc8f5e16.jpg">
+    </div>
+
+    <div id="game-container">
+        <h2>Super Matrixo 64</h2>
+        <p>Drücke die Leertaste oder klicke, um zu springen, Münzen zu sammeln, Blöcke zu treffen und Pilze zu zertrümmern.</p>
+        <canvas id="gameCanvas" width="640" height="320"></canvas>
+    </div>
+
+    <script>
+        const audioSrc = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const backgroundMusic = document.getElementById('backgroundMusic');
+        const audioStatus = document.getElementById('audio-status');
+        const portraitSrc = 'https://static.wbsc.org/uploads/federations/8/photos/b989192e-c508-a821-96e6-de65278c3a00.jpg';
+        let musicStarted = false;
+
+        function updateAudioStatus(message) {
+            if (audioStatus) {
+                audioStatus.textContent = message;
+            }
+        }
+
+        function startBackgroundMusic() {
+            if (!backgroundMusic || musicStarted) return;
+            musicStarted = true;
+            updateAudioStatus('Musik wird gestartet…');
+
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                updateAudioStatus('Dieser Browser unterstützt keine Musik.');
+                return;
+            }
+
+            const audioContext = new AudioCtx();
+            const masterGain = audioContext.createGain();
+            masterGain.gain.value = 0.28;
+            masterGain.connect(audioContext.destination);
+
+            const filter = audioContext.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 1800;
+            filter.Q.value = 0.9;
+            filter.connect(masterGain);
+
+            const playTone = (frequency, duration, time, volume, waveType = 'triangle', detune = 0) => {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                oscillator.type = waveType;
+                oscillator.frequency.setValueAtTime(frequency, time);
+                oscillator.detune.setValueAtTime(detune, time);
+                gainNode.gain.setValueAtTime(0.0001, time);
+                gainNode.gain.exponentialRampToValueAtTime(volume, time + 0.02);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+                oscillator.connect(gainNode);
+                gainNode.connect(filter);
+                oscillator.start(time);
+                oscillator.stop(time + duration + 0.02);
+            };
+
+            const playKick = (time) => {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(160, time);
+                oscillator.frequency.exponentialRampToValueAtTime(35, time + 0.22);
+                gainNode.gain.setValueAtTime(0.9, time);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, time + 0.22);
+                oscillator.connect(gainNode);
+                gainNode.connect(filter);
+                oscillator.start(time);
+                oscillator.stop(time + 0.23);
+            };
+
+            const playHat = (time) => {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                oscillator.type = 'square';
+                oscillator.frequency.setValueAtTime(2200, time);
+                gainNode.gain.setValueAtTime(0.07, time);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+                oscillator.connect(gainNode);
+                gainNode.connect(filter);
+                oscillator.start(time);
+                oscillator.stop(time + 0.07);
+            };
+
+            const melody = [523.25, 659.25, 783.99, 659.25, 523.25, 392.00, 440.00, 392.00];
+
+            const playLoop = () => {
+                const startTime = audioContext.currentTime + 0.03;
+
+                melody.forEach((note, index) => {
+                    const noteTime = startTime + index * 0.24;
+                    playTone(note, 0.18, noteTime, 0.22, 'sine', 4);
+                    playTone(note * 1.5, 0.12, noteTime + 0.01, 0.09, 'triangle', -4);
+                    if (index % 2 === 0) {
+                        playTone(note / 2, 0.24, noteTime, 0.11, 'sawtooth');
+                    }
+                    if (index % 2 === 0) {
+                        playKick(noteTime + 0.16);
+                    }
+                    if (index % 4 === 0) {
+                        playHat(noteTime + 0.02);
+                    }
+                });
+
+                playTone(196.0, 0.9, startTime, 0.13, 'sawtooth');
+                playTone(246.94, 0.9, startTime + 0.03, 0.10, 'sine');
+
+                window.setTimeout(playLoop, 2200);
+            };
+
+            audioContext.resume().then(() => {
+                updateAudioStatus('Musik läuft jetzt.');
+                playLoop();
+            }).catch(() => {
+                updateAudioStatus('Musik wurde blockiert.');
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            updateAudioStatus('Klicke auf den Button, um Musik zu starten.');
+        });
+        window.addEventListener('load', () => {
+            updateAudioStatus('Klicke auf den Button, um Musik zu starten.');
+        });
+
+        const musicButton = document.getElementById('music-button');
+        if (musicButton) {
+            musicButton.addEventListener('click', startBackgroundMusic);
+        }
+        const playerImage = new Image();
+        playerImage.src = portraitSrc;
+
+        const groundHeight = 80;
+        const gravity = 0.7;
+        const player = {
+            x: 80,
+            y: canvas.height - groundHeight - 48,
+            width: 48,
+            height: 48,
+            vy: 0,
+            jumpStrength: -13,
+            onGround: true,
+        };
+
+        const blocks = [];
+        const coins = [];
+        const enemies = [];
+        let frameCount = 0;
+        let score = 0;
+        let gameOver = false;
+
+        function resetGame() {
+            blocks.length = 0;
+            coins.length = 0;
+            enemies.length = 0;
+            frameCount = 0;
+            score = 0;
+            gameOver = false;
+            player.y = canvas.height - groundHeight - player.height;
+            player.vy = 0;
+            player.onGround = true;
+            draw();
+            loop();
+        }
+
+        function spawnBlockSet() {
+            const baseX = canvas.width;
+            blocks.push({ x: baseX, y: canvas.height - groundHeight - 48, width: 48, height: 48 });
+            if (Math.random() < 0.7) {
+                coins.push({ x: baseX + 16, y: canvas.height - groundHeight - 80, radius: 8 });
+            }
+            if (Math.random() < 0.5) {
+                enemies.push({ x: baseX + 120, y: canvas.height - groundHeight - 32, width: 34, height: 32, speed: 2.2 });
+            }
+        }
+
+        function jump() {
+            if (gameOver) {
+                resetGame();
+                return;
+            }
+            if (player.onGround) {
+                player.vy = player.jumpStrength;
+                player.onGround = false;
+            }
+        }
+
+        function update() {
+            frameCount += 1;
+            player.vy += gravity;
+            player.y += player.vy;
+
+            if (player.y + player.height >= canvas.height - groundHeight) {
+                player.y = canvas.height - groundHeight - player.height;
+                player.vy = 0;
+                player.onGround = true;
+            }
+
+            if (frameCount % 120 === 0) {
+                spawnBlockSet();
+            }
+
+            blocks.forEach((block) => {
+                block.x -= 3;
+            });
+            coins.forEach((coin) => {
+                coin.x -= 3;
+            });
+            enemies.forEach((enemy) => {
+                enemy.x -= enemy.speed;
+            });
+
+            while (blocks.length && blocks[0].x + blocks[0].width < 0) {
+                blocks.shift();
+            }
+            while (coins.length && coins[0].x + coins[0].radius < 0) {
+                coins.shift();
+            }
+            while (enemies.length && enemies[0].x + enemies[0].width < 0) {
+                enemies.shift();
+            }
+
+            coins.forEach((coin, index) => {
+                const dx = player.x + player.width / 2 - coin.x;
+                const dy = player.y + player.height / 2 - coin.y;
+                if (Math.sqrt(dx * dx + dy * dy) < player.width / 2 + coin.radius) {
+                    coins.splice(index, 1);
+                    score += 5;
+                }
+            });
+
+            enemies.forEach((enemy, index) => {
+                const hitsHorizontally = player.x < enemy.x + enemy.width && player.x + player.width > enemy.x;
+                const hitsVertically = player.y < enemy.y + enemy.height && player.y + player.height > enemy.y;
+                if (hitsHorizontally && hitsVertically) {
+                    if (player.vy > 0 && player.y + player.height - 10 < enemy.y) {
+                        enemies.splice(index, 1);
+                        player.vy = player.jumpStrength / 1.6;
+                        score += 10;
+                    } else {
+                        gameOver = true;
+                    }
+                }
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#72c2f8';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#7c4a10';
+            ctx.fillRect(0, canvas.height - groundHeight, canvas.width, groundHeight);
+
+            ctx.fillStyle = '#88bb55';
+            ctx.fillRect(0, canvas.height - groundHeight - 12, canvas.width, 12);
+
+            blocks.forEach((block) => {
+                ctx.fillStyle = '#da9c1f';
+                ctx.fillRect(block.x, block.y, block.width, block.height);
+                ctx.fillStyle = '#c27f0d';
+                ctx.fillRect(block.x + 10, block.y + 10, 28, 28);
+            });
+
+            coins.forEach((coin) => {
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.arc(coin.x, coin.y, coin.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#c18b00';
+                ctx.stroke();
+            });
+
+            enemies.forEach((enemy) => {
+                ctx.fillStyle = '#d32f2f';
+                ctx.fillRect(enemy.x, enemy.y + 12, enemy.width, enemy.height - 12);
+                ctx.beginPath();
+                ctx.arc(enemy.x + enemy.width / 2, enemy.y + 12, enemy.width / 2, Math.PI, 2 * Math.PI);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(enemy.x + 8, enemy.y + 18, 8, 8);
+                ctx.fillRect(enemy.x + 18, enemy.y + 18, 8, 8);
+            });
+
+            if (playerImage.complete) {
+                ctx.drawImage(playerImage, player.x, player.y, player.width, player.height);
+            } else {
+                ctx.fillStyle = '#000';
+                ctx.fillRect(player.x, player.y, player.width, player.height);
+            }
+
+            ctx.fillStyle = '#000';
+            ctx.font = '18px Arial';
+            ctx.fillText('Punkte: ' + score, 16, 28);
+
+            if (gameOver) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#fff';
+                ctx.font = '28px Arial';
+                ctx.fillText('Game Over', canvas.width / 2 - 90, canvas.height / 2 - 10);
+                ctx.font = '16px Arial';
+                ctx.fillText('Klicke oder drücke Leertaste, um neu zu starten', canvas.width / 2 - 190, canvas.height / 2 + 20);
+            }
+        }
+
+        function loop() {
+            if (gameOver) {
+                draw();
+                return;
+            }
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        canvas.addEventListener('click', jump);
+        document.addEventListener('keydown', (event) => {
+            if (event.code === 'Space') {
+                event.preventDefault();
+                jump();
+            }
+        });
+
+        playerImage.onload = resetGame;
+    </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
